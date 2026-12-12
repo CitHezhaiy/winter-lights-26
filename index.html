@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Зимний вечер</title>
 <style>body{background:#142d32;color:#fff4db;text-align:center;display:grid;place-items:center;min-height:100svh;margin:0;font:22px/1.5 Georgia}main{padding:24px}b{color:#f5ae56;font-size:52px}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
-<main><b>✧</b><p id="msg">Отсканируй QR-код на открытке.</p></main>
+<main><b>✧</b><p id="msg">Отсканируй QR-код на открытке.</p><progress style="accent-color:#edb579;width:220px" hidden></progress><button hidden style="background:#efba81;padding:14px 26px;border:0;border-radius:20px;font:16px Arial;color:#142d32">Попробовать снова</button></main>
 <script>
 (async()=>{
  const hash=location.hash.slice(1);
@@ -8,12 +8,65 @@
  const msg=document.querySelector('#msg');
  msg.textContent='Зажигаю гирлянды…';
  const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+ const bar=document.querySelector('progress'),retry=document.querySelector('button');
+ const version='8a62c83e18ca',total=4408228,step=11264;
+ const roots=['./','https://raw.githubusercontent.com/CitHezhaiy/winter-lights-26/main/','https://cdn.jsdelivr.net/gh/CitHezhaiy/winter-lights-26@main/'];
+ const parts=new Array(Math.ceil(total/step));
+ let downloaded=0;
+ function progress(n){
+  bar.hidden=false;bar.max=total;bar.value=n;
+  msg.textContent='Зажигаю гирлянды… '+Math.floor(100*n/total)+'%';
+ }
+ async function request(url,expected,timeout,stream=false){
+  const c=new AbortController();let timer;
+  function reset(){clearTimeout(timer);timer=setTimeout(()=>c.abort(),timeout);}
+  reset();
+  try{
+   const r=await fetch(url,{signal:c.signal,referrerPolicy:'no-referrer',credentials:'omit'});
+   if(!r.ok)throw Error();
+   if(stream&&r.body){
+    const reader=r.body.getReader(),out=new Uint8Array(expected);let pos=0;
+    for(;;){
+     const {value,done}=await reader.read();if(done)break;
+     out.set(value,pos);pos+=value.length;reset();progress(pos);
+     while((downloaded+step)<=pos){parts[downloaded/step]=out.slice(downloaded,downloaded+step);downloaded+=step;}
+    }
+    if(pos!==expected)throw Error();return out;
+   }
+   const b=new Uint8Array(await r.arrayBuffer());if(b.length!==expected)throw Error();return b;
+  }finally{clearTimeout(timer);}
+ }
+ async function download(){
+  progress(downloaded);
+  if(!downloaded){
+   try{return await request('./'+version+'/all.bin',total,4200,true);}catch{}
+  }
+  let next=0,stopped=false,preferred=0;
+  async function worker(){
+   while(!stopped&&next<parts.length){
+    const i=next++;if(parts[i])continue;
+    const start=preferred;for(let n=0;n<6;n++){
+     try{
+      const data=await request(roots[(start+n)%3]+version+'/'+i+'.bin',Math.min(step,total-i*step),n<3?3800:7400);
+      preferred=(start+n)%3;parts[i]=data;downloaded+=data.length;progress(downloaded);break;
+     }catch{}
+    }
+    if(!parts[i])stopped=true;
+   }
+  }
+  await Promise.all(Array.from({length:6},worker));
+  if(stopped)throw Error();
+  const out=new Uint8Array(total);parts.forEach((v,i)=>out.set(v,i*step));return out;
+ }
+ async function launch(){
+ retry.hidden=true;
  try{
  const key=await crypto.subtle.importKey('raw',bytes(hash.replaceAll('-','+').replaceAll('_','/')),'AES-GCM',false,['decrypt']);
- const r=await fetch('./winter.bin');if(!r.ok)throw Error();
- const packed=new Uint8Array(await r.arrayBuffer());
+ const modern=typeof DecompressionStream!=='undefined';
+ const packed=modern?await download():await request('./winter.bin',8039395,15000);
+ msg.textContent='Открываю домик…';
  const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12)},key,packed.subarray(12));
- const files=JSON.parse(new TextDecoder().decode(decoded));
+ const files=JSON.parse(new TextDecoder().decode(modern?await new Response(new Blob([decoded]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer():decoded));
  const read=f=>new TextDecoder().decode(bytes(files[f]));
  const object=(s,type='text/javascript')=>URL.createObjectURL(new Blob([s],{type}));
  const urls={};
@@ -30,6 +83,9 @@
  const markup=read('index.html').replace(/<script type="importmap">.*?<\/script>/,'').replace(/(src|href)="([^"?]+)(?:\?[^"]*)?"/g,(all,attr,f)=>urls[f]?attr+'="'+urls[f]+'"':all);
  const frame=document.createElement('iframe');frame.title='Зимний вечер';frame.srcdoc=markup;
  document.body.replaceChildren(frame);
- }catch(e){msg.textContent='Не удалось открыть подарок. Проверь интернет и отсканируй QR-код ещё раз.';}
+ }catch(e){retry.hidden=false;msg.textContent='Не удалось открыть подарок. Проверь интернет и отсканируй QR-код ещё раз.';}
+}
+ retry.onclick=launch;await launch();
 })();
 </script></html>
+
