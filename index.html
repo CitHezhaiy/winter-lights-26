@@ -9,7 +9,7 @@
  msg.textContent='Зажигаю гирлянды…';
  const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
  const bar=document.querySelector('progress'),retry=document.querySelector('button');
- const version='8a62c83e18ca',total=4408228,step=11264;
+ const version='3d1c87d1273d',total=4408636,step=11264;
  const roots=['./','https://raw.githubusercontent.com/CitHezhaiy/winter-lights-26/main/','https://cdn.jsdelivr.net/gh/CitHezhaiy/winter-lights-26@main/'];
  const parts=new Array(Math.ceil(total/step));
  let downloaded=0;
@@ -63,7 +63,7 @@
  try{
  const key=await crypto.subtle.importKey('raw',bytes(hash.replaceAll('-','+').replaceAll('_','/')),'AES-GCM',false,['decrypt']);
  const modern=typeof DecompressionStream!=='undefined';
- const packed=modern?await download():await request('./winter.bin',8039395,15000);
+ const packed=modern?await download():await request('./winter.bin',8040159,15000);
  msg.textContent='Открываю домик…';
  const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12)},key,packed.subarray(12));
  const files=JSON.parse(new TextDecoder().decode(modern?await new Response(new Blob([decoded]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer():decoded));
