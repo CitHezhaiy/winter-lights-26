@@ -1,0 +1,35 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Зимний вечер</title>
+<style>body{background:#142d32;color:#fff4db;text-align:center;display:grid;place-items:center;min-height:100svh;margin:0;font:22px/1.5 Georgia}main{padding:24px}b{color:#f5ae56;font-size:52px}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
+<main><b>✧</b><p id="msg">Отсканируй QR-код на открытке.</p></main>
+<script>
+(async()=>{
+ const hash=location.hash.slice(1);
+ if(!hash)return;
+ const msg=document.querySelector('#msg');
+ msg.textContent='Зажигаю гирлянды…';
+ const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+ try{
+ const key=await crypto.subtle.importKey('raw',bytes(hash.replaceAll('-','+').replaceAll('_','/')),'AES-GCM',false,['decrypt']);
+ const r=await fetch('./winter.bin');if(!r.ok)throw Error();
+ const packed=new Uint8Array(await r.arrayBuffer());
+ const decoded=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12)},key,packed.subarray(12));
+ const files=JSON.parse(new TextDecoder().decode(decoded));
+ const read=f=>new TextDecoder().decode(bytes(files[f]));
+ const object=(s,type='text/javascript')=>URL.createObjectURL(new Blob([s],{type}));
+ const urls={};
+ for(const f in files)if(!f.endsWith('.js')&&f!=='index.html')urls[f]=object(bytes(files[f]),f.endsWith('.jpg')?'image/jpeg':f.endsWith('.css')?'text/css':'image/svg+xml');
+ const core=object(read('vendor/three.core.js'));
+ const three=object(read('vendor/three.module.js').replaceAll('./three.core.js',core));
+ const orbit=object(read('vendor/OrbitControls.js').replaceAll("'three'","'"+three+"'"));
+ for(const f in files)if(f.endsWith('.js')&&!f.includes('three.')&&!f.includes('OrbitControls')){
+ let src=read(f);
+ if(f==='content.js')for(const name in urls)if(name.endsWith('.jpg'))src=src.replaceAll(name,urls[name]);
+ if(f==='scene.js')src=src.replaceAll("'three'","'"+three+"'").replaceAll('./vendor/OrbitControls.js',orbit);
+ urls[f]=object(src);
+ }
+ const markup=read('index.html').replace(/<script type="importmap">.*?<\/script>/,'').replace(/(src|href)="([^"?]+)(?:\?[^"]*)?"/g,(all,attr,f)=>urls[f]?attr+'="'+urls[f]+'"':all);
+ const frame=document.createElement('iframe');frame.title='Зимний вечер';frame.srcdoc=markup;
+ document.body.replaceChildren(frame);
+ }catch(e){msg.textContent='Не удалось открыть подарок. Проверь интернет и отсканируй QR-код ещё раз.';}
+})();
+</script></html>
